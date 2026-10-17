@@ -1,5 +1,6 @@
 import time
 from pathlib import Path
+
 import gymnasium as gym
 import torch
 from gym_super_mario_bros.actions import SIMPLE_MOVEMENT

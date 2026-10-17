@@ -35,6 +35,7 @@ lint = "ruff check . --fix"
 format = "ruff format ."
 typecheck = "mypy ."
 check-all = ["lint", "format", "typecheck"]
+import-rom = "python -m stable_retro.import roms"
 
 [tool.ruff]
 line-length = 119

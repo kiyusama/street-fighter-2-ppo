@@ -1,11 +1,9 @@
+from pathlib import Path
+
+import gymnasium as gym
+import numpy as np
 import torch
 import torch.nn as nn
-from torch.distributions import Categorical
-from torch.utils.tensorboard import SummaryWriter
-import numpy as np
-from pathlib import Path
-from tqdm import tqdm
-import gymnasium as gym
 from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
 from gymnasium.wrappers import (
     FrameStackObservation,
@@ -14,10 +12,12 @@ from gymnasium.wrappers import (
     ResizeObservation,
 )
 from nes_py.wrappers import JoypadSpace
+from torch.distributions import Categorical
+from torch.utils.tensorboard import SummaryWriter
+from tqdm import tqdm
 
-from street_fighter_2_ppo.model import ActorCriticCNN
 from street_fighter_2_ppo.buffer import RolloutBuffer
-
+from street_fighter_2_ppo.model import ActorCriticCNN
 
 WIDTH = 84
 HEIGHT = 84
