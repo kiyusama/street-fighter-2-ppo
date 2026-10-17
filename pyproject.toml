@@ -36,6 +36,7 @@ format = "ruff format ."
 typecheck = "mypy ."
 check-all = ["lint", "format", "typecheck"]
 import-rom = "python -m stable_retro.import roms"
+state = "python -m street_fighter_2_ppo.make_state"
 
 [tool.ruff]
 line-length = 119
