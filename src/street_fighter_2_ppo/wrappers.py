@@ -1,7 +1,47 @@
 import gymnasium as gym
+import numpy as np
 
 MAX_HEALTH = 176
 ATTACK_WEIGHT = 3.0  # 与ダメージの重み
+
+# エージェントが選べる行動
+ACTIONS = [
+    [],
+    ["UP"],
+    ["DOWN"],
+    ["LEFT"],
+    ["RIGHT"],
+    ["UP", "LEFT"],
+    ["UP", "RIGHT"],
+    ["DOWN", "LEFT"],
+    ["DOWN", "RIGHT"],
+    ["X"],
+    ["Y"],
+    ["Z"],
+    ["A"],
+    ["B"],
+    ["C"],
+    ["DOWN", "X"],
+    ["DOWN", "Y"],
+    ["DOWN", "Z"],
+    ["DOWN", "A"],
+    ["DOWN", "B"],
+    ["DOWN", "C"],
+]
+
+
+class SF2DiscreteActions(gym.ActionWrapper):
+    def __init__(self, env):
+        super().__init__(env)
+        buttons = env.unwrapped.buttons
+        self._actions = np.zeros((len(ACTIONS), len(buttons)), dtype=np.int8)
+        for i, combo in enumerate(ACTIONS):
+            for button in combo:
+                self._actions[i, buttons.index(button)] = 1
+        self.action_space = gym.spaces.Discrete(len(ACTIONS))
+
+    def action(self, action):
+        return self._actions[action].copy()
 
 
 class SF2RewardWrapper(gym.Wrapper):

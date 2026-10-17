@@ -17,7 +17,7 @@ from tqdm import tqdm
 
 from street_fighter_2_ppo.buffer import RolloutBuffer
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import SF2RewardWrapper
+from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
 WIDTH = 84
@@ -26,16 +26,16 @@ NUM_FRAMES = 4
 
 # ハイパーパラメータ
 SEED = 123
-NUM_ENVS = 8
+NUM_ENVS = 12
 TOTAL_STEPS = 5000000
 ROLLOUT_INTERVAL = 512
-LR = 0.0001
+LR = 0.00025
 GAMMA = 0.99
 LAMBDA = 0.95
 CLIP_EPS = 0.2
 VALUE_COEF = 0.5
-ENTROPY_COEF = 0.02
-EPOCHS = 10
+ENTROPY_COEF = 0.01
+EPOCHS = 4
 MINIBATCH_SIZE = 256
 MAX_GRAD_NORM = 0.5
 FRAME_SKIP = 4
@@ -44,7 +44,8 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def make_env():
-    env = stable_retro.make(GAME, use_restricted_actions=stable_retro.Actions.DISCRETE, render_mode=None)
+    env = stable_retro.make(GAME, use_restricted_actions=stable_retro.Actions.ALL, render_mode=None)
+    env = SF2DiscreteActions(env)
     env = SF2RewardWrapper(env)
     env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = GrayscaleObservation(env)

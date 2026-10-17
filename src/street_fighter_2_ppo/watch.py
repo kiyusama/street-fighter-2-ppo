@@ -12,7 +12,7 @@ from gymnasium.wrappers import (
 from torch.distributions import Categorical
 
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import SF2RewardWrapper
+from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
 WIDTH = 84
@@ -29,7 +29,8 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def make_env():
-    env = stable_retro.make(GAME, use_restricted_actions=stable_retro.Actions.DISCRETE, render_mode="human")
+    env = stable_retro.make(GAME, use_restricted_actions=stable_retro.Actions.ALL, render_mode="human")
+    env = SF2DiscreteActions(env)
     env = SF2RewardWrapper(env)
     env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = GrayscaleObservation(env)
