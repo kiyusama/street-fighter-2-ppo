@@ -1,3 +1,4 @@
+from collections import deque
 from pathlib import Path
 
 import gymnasium as gym
@@ -39,6 +40,7 @@ EPOCHS = 4
 MINIBATCH_SIZE = 256
 MAX_GRAD_NORM = 0.5
 FRAME_SKIP = 4
+WIN_RATE_WINDOW = 100  # 勝率を計算する直近のラウンド数
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -166,6 +168,7 @@ def train():
 
     steps = 0
     episode_returns = np.zeros(NUM_ENVS)  # 環境ごとの報酬
+    recent_wins = deque(maxlen=WIN_RATE_WINDOW)  # 直近ラウンドの勝敗
     obs, _ = envs.reset(seed=SEED)
     pbar = tqdm(total=TOTAL_STEPS)
     while steps < TOTAL_STEPS:
@@ -179,7 +182,7 @@ def train():
             action = dist.sample()
             log_prob = dist.log_prob(action)
 
-            next_obs, reward, terminated, truncated, _ = envs.step(action.cpu().numpy())
+            next_obs, reward, terminated, truncated, infos = envs.step(action.cpu().numpy())
             done = np.logical_or(terminated, truncated)
 
             # ラウンドが終わった環境の報酬を加算
@@ -187,6 +190,10 @@ def train():
             for ret in episode_returns[done]:
                 writer.add_scalar("episode/return", ret, steps)
             episode_returns[done] = 0
+
+            # ラウンドが終わった環境の勝敗を記録
+            if done.any():
+                recent_wins.extend(infos["final_info"]["win"][done])
 
             # bufferに保存
             buffer.add(
@@ -217,6 +224,8 @@ def train():
         writer.add_scalar("loss/actor", losses["actor_loss"], steps)
         writer.add_scalar("loss/critic", losses["critic_loss"], steps)
         writer.add_scalar("loss/entropy", losses["entropy"], steps)
+        if recent_wins:
+            writer.add_scalar("episode/win_rate", np.mean(recent_wins), steps)
 
     pbar.close()
     torch.save(model.state_dict(), save_dir / f"model_{steps}.pth")
