@@ -1,1 +1,1 @@
-# ppo-street-fighter-2
+# street-fighter-2-ppo
