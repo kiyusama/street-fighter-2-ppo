@@ -164,6 +164,7 @@ def train():
     save_dir.mkdir(exist_ok=True)
 
     steps = 0
+    episode_returns = np.zeros(NUM_ENVS)  # 環境ごとの報酬
     obs, _ = envs.reset(seed=SEED)
     pbar = tqdm(total=TOTAL_STEPS)
     while steps < TOTAL_STEPS:
@@ -179,6 +180,12 @@ def train():
 
             next_obs, reward, terminated, truncated, _ = envs.step(action.cpu().numpy())
             done = np.logical_or(terminated, truncated)
+
+            # ラウンドが終わった環境の報酬を加算
+            episode_returns += reward
+            for ret in episode_returns[done]:
+                writer.add_scalar("episode/return", ret, steps)
+            episode_returns[done] = 0
 
             # bufferに保存
             buffer.add(
