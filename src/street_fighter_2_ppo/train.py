@@ -2,23 +2,24 @@ from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
+import stable_retro
 import torch
 import torch.nn as nn
-from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
 from gymnasium.wrappers import (
     FrameStackObservation,
     GrayscaleObservation,
     MaxAndSkipObservation,
     ResizeObservation,
 )
-from nes_py.wrappers import JoypadSpace
 from torch.distributions import Categorical
 from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
 
 from street_fighter_2_ppo.buffer import RolloutBuffer
 from street_fighter_2_ppo.model import ActorCriticCNN
+from street_fighter_2_ppo.wrappers import SF2RewardWrapper
 
+GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
 WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
@@ -29,7 +30,7 @@ NUM_ENVS = 8
 TOTAL_STEPS = 5000000
 ROLLOUT_INTERVAL = 512
 LR = 0.0001
-GAMMA = 0.9
+GAMMA = 0.99
 LAMBDA = 0.95
 CLIP_EPS = 0.2
 VALUE_COEF = 0.5
@@ -43,8 +44,8 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def make_env():
-    env = gym.make("SuperMarioBros-1-1-v0")
-    env = JoypadSpace(env, SIMPLE_MOVEMENT)
+    env = stable_retro.make(GAME, use_restricted_actions=stable_retro.Actions.DISCRETE, render_mode=None)
+    env = SF2RewardWrapper(env)
     env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = GrayscaleObservation(env)
     env = ResizeObservation(env, (WIDTH, HEIGHT))
@@ -176,13 +177,8 @@ def train():
             action = dist.sample()
             log_prob = dist.log_prob(action)
 
-            next_obs, reward, terminated, truncated, info = envs.step(action.cpu().numpy())
+            next_obs, reward, terminated, truncated, _ = envs.step(action.cpu().numpy())
             done = np.logical_or(terminated, truncated)
-
-            # ステージクリアしたら表示
-            if info["flag_get"].any():
-                tqdm.write(f"CLEAR! step={steps}")
-                torch.save(model.state_dict(), save_dir / f"model_elite_{steps}.pth")
 
             # bufferに保存
             buffer.add(
