@@ -3,8 +3,8 @@ import numpy as np
 
 MAX_HEALTH = 176
 ATTACK_WEIGHT = 2.0  # 与ダメージの重み
-TIME_PENALTY = 0.001  # 1フレームごとのペナルティ
-TIMEOUT_WIN_REWARD = 0.5  # 時間切れ勝ちのボーナス
+TIME_PENALTY = 0.005  # 1フレームごとのペナルティ
+TIMEOUT_WIN_REWARD = 0.0  # 時間切れ勝ちのボーナス
 
 # エージェントが選べる行動
 ACTIONS = [
@@ -29,6 +29,24 @@ ACTIONS = [
     ["DOWN", "A"],
     ["DOWN", "B"],
     ["DOWN", "C"],
+    ["LEFT", "X"],
+    ["LEFT", "Y"],
+    ["LEFT", "Z"],
+    ["LEFT", "A"],
+    ["LEFT", "B"],
+    ["LEFT", "C"],
+    ["RIGHT", "X"],
+    ["RIGHT", "Y"],
+    ["RIGHT", "Z"],
+    ["RIGHT", "A"],
+    ["RIGHT", "B"],
+    ["RIGHT", "C"],
+    ["DOWN", "LEFT", "X"],
+    ["DOWN", "LEFT", "Y"],
+    ["DOWN", "LEFT", "Z"],
+    ["DOWN", "RIGHT", "X"],
+    ["DOWN", "RIGHT", "Y"],
+    ["DOWN", "RIGHT", "Z"],
 ]
 
 
