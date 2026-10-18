@@ -21,16 +21,16 @@ from street_fighter_2_ppo.model import ActorCriticCNN
 from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
-STATE = str(Path("states/Champion.Level11.RyuVsKen.state").resolve())
+STATE = str(Path("states/RyuVsRyu.state").resolve())
 WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
 
 # ハイパーパラメータ
 SEED = 123
-NUM_ENVS = 12
+NUM_ENVS = 64
 TOTAL_STEPS = 5000000
-ROLLOUT_INTERVAL = 512
+ROLLOUT_INTERVAL = 128
 LR = 0.00025
 GAMMA = 0.99
 LAMBDA = 0.95
@@ -40,6 +40,7 @@ ENTROPY_COEF = 0.01
 EPOCHS = 4
 MINIBATCH_SIZE = 256
 MAX_GRAD_NORM = 0.5
+LR_END_FACTOR = 0.1  # 学習率の下限
 FRAME_SKIP = 4
 WIN_RATE_WINDOW = 100  # 勝率を計算する直近のラウンド数
 
@@ -159,7 +160,7 @@ def train():
     scheduler = torch.optim.lr_scheduler.LinearLR(
         optimizer,
         start_factor=1.0,
-        end_factor=0.0,
+        end_factor=LR_END_FACTOR,
         total_iters=num_updates,
     )
 

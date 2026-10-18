@@ -15,7 +15,7 @@ from street_fighter_2_ppo.model import ActorCriticCNN
 from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
-STATE = str(Path("states/Champion.Level11.RyuVsKen.state").resolve())
+STATE = str(Path("states/RyuVsRyu.state").resolve())
 WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
@@ -45,7 +45,7 @@ def watch():
     act_dim = env.action_space.n
 
     model = ActorCriticCNN(NUM_FRAMES, act_dim, WIDTH, HEIGHT).to(device)
-    model_path = Path("models/model_5001216.pth")
+    model_path = Path("models/model_5005312.pth")
     model.load_state_dict(torch.load(model_path))
     model.eval()
 
