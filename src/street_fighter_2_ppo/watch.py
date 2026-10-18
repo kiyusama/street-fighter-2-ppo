@@ -7,6 +7,7 @@ from gymnasium.wrappers import (
     FrameStackObservation,
     GrayscaleObservation,
     MaxAndSkipObservation,
+    RecordVideo,
     ResizeObservation,
 )
 from torch.distributions import Categorical
@@ -30,7 +31,17 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def make_env():
-    env = stable_retro.make(GAME, state=STATE, use_restricted_actions=stable_retro.Actions.ALL, render_mode="human")
+
+    env = stable_retro.make(
+        GAME,
+        state=STATE,
+        use_restricted_actions=stable_retro.Actions.ALL,
+        render_mode="rgb_array",  # render_mode="human"
+    )
+
+    # 録画する場合
+    env = RecordVideo(env, "recordings", fps=int(FPS))
+
     env = SF2DiscreteActions(env)
     env = SF2RewardWrapper(env)
     env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
@@ -45,7 +56,7 @@ def watch():
     act_dim = env.action_space.n
 
     model = ActorCriticCNN(NUM_FRAMES, act_dim, WIDTH, HEIGHT).to(device)
-    model_path = Path("models/model_5005312.pth")
+    model_path = Path("models/model_elite.pth")
     model.load_state_dict(torch.load(model_path))
     model.eval()
 
