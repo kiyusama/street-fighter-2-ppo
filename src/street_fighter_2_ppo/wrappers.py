@@ -2,9 +2,9 @@ import gymnasium as gym
 import numpy as np
 
 MAX_HEALTH = 176
-ATTACK_WEIGHT = 1.0  # 与ダメージの重み
-TIME_PENALTY = 0.001  # 1フレームごとのペナルティ
-TIMEOUT_WIN_REWARD = 0.0  # 時間切れ勝ちのボーナス
+ATTACK_WEIGHT = 3.0  # 与ダメージの重み
+TIME_PENALTY = 0.000  # 1フレームごとのペナルティ
+TIMEOUT_WIN_REWARD = 0.3  # 時間切れ勝ちのボーナス
 
 # エージェントが選べる行動
 ACTIONS = [

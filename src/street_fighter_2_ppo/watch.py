@@ -60,8 +60,8 @@ def watch():
     act_dim = len(ACTIONS)
 
     model = ActorCriticCNN(NUM_FRAMES, act_dim, WIDTH, HEIGHT).to(device)
-    model_path = Path("models/model_5005312.pth")
-    model.load_state_dict(torch.load(model_path))
+    ckpt_path = Path("models/model_elite.pt")
+    model.load_state_dict(torch.load(ckpt_path, map_location=device)["model"])
     model.eval()
 
     for _ in range(EPISODES):

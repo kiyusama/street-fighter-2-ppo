@@ -1,4 +1,5 @@
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 
 import gymnasium as gym
@@ -26,13 +27,14 @@ WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
 NUM_PLAYERS = 2
+CKPT = "models/model_elite.pt"
 
 # ハイパーパラメータ
 SEED = 123
 NUM_ENVS = 64
 TOTAL_STEPS = 5000000
 ROLLOUT_INTERVAL = 128
-LR = 0.00025
+LR = 0.000025
 GAMMA = 0.99
 LAMBDA = 0.95
 CLIP_EPS = 0.2
@@ -152,6 +154,24 @@ def update_model(model, optimizer, criterion, buffer, advantages, returns):
     }
 
 
+def save_checkpoint(path, model, optimizer, scheduler, steps):
+    torch.save(
+        {
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(),
+            "steps": steps,
+        },
+        path,
+    )
+
+
+def load_checkpoint(path, model, optimizer):
+    ckpt = torch.load(path, map_location=device)
+    model.load_state_dict(ckpt["model"])
+    optimizer.load_state_dict(ckpt["optimizer"])
+
+
 def train():
     envs = make_vec_envs()
     act_dim = len(ACTIONS)
@@ -172,11 +192,13 @@ def train():
         total_iters=num_updates,
     )
 
-    # モデルの重み保存先
-    save_dir = Path("models")
-    save_dir.mkdir(exist_ok=True)
+    # チェックポイントの保存先
+    save_dir = Path("models") / f"{datetime.now():%Y%m%d_%H%M%S}"
+    save_dir.mkdir(parents=True, exist_ok=True)
 
     steps = 0
+    if CKPT:
+        load_checkpoint(CKPT, model, optimizer)
     episode_returns = np.zeros((NUM_ENVS, NUM_PLAYERS))  # 環境とプレイヤーごとの報酬
     recent_wins = deque(maxlen=WIN_RATE_WINDOW)  # 直近ラウンドの勝敗
     obs, _ = envs.reset(seed=SEED)
@@ -242,7 +264,7 @@ def train():
             writer.add_scalar("episode/win_rate_p1", np.mean(recent_wins), steps)
 
     pbar.close()
-    torch.save(model.state_dict(), save_dir / f"model_{steps}.pth")
+    save_checkpoint(save_dir / f"ckpt_{steps}.pt", model, optimizer, scheduler, steps)
 
     envs.close()
     writer.close()
