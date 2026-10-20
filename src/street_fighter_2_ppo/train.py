@@ -18,7 +18,7 @@ from tqdm import tqdm
 
 from street_fighter_2_ppo.buffer import RolloutBuffer
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper, SF2TwoPlayerView
+from street_fighter_2_ppo.wrappers import ACTIONS, SF2DiscreteActions, SF2RewardWrapper, SF2TwoPlayerView
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
 STATE = str(Path("states/RyuVsRyu2P.state").resolve())
@@ -154,13 +154,13 @@ def update_model(model, optimizer, criterion, buffer, advantages, returns):
 
 def train():
     envs = make_vec_envs()
-    act_dim = envs.single_action_space.n
-    obs_shape = envs.single_observation_space.shape
+    act_dim = len(ACTIONS)
+    obs_shape = (NUM_FRAMES, WIDTH, HEIGHT)
 
     model = ActorCriticCNN(NUM_FRAMES, act_dim, WIDTH, HEIGHT).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=LR)
     criterion = nn.MSELoss()
-    buffer = RolloutBuffer(ROLLOUT_INTERVAL, NUM_ENVS, obs_shape, device)
+    buffer = RolloutBuffer(ROLLOUT_INTERVAL, NUM_ENVS * NUM_PLAYERS, obs_shape, device)
     writer = SummaryWriter(log_dir="logs")
 
     # LRのスケジューラ
@@ -177,13 +177,14 @@ def train():
     save_dir.mkdir(exist_ok=True)
 
     steps = 0
-    episode_returns = np.zeros(NUM_ENVS)  # 環境ごとの報酬
+    episode_returns = np.zeros((NUM_ENVS, NUM_PLAYERS))  # 環境とプレイヤーごとの報酬
     recent_wins = deque(maxlen=WIN_RATE_WINDOW)  # 直近ラウンドの勝敗
     obs, _ = envs.reset(seed=SEED)
     pbar = tqdm(total=TOTAL_STEPS)
     while steps < TOTAL_STEPS:
         for step in range(ROLLOUT_INTERVAL):
-            obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device) / 255.0
+            # 2人分を平らにして1人分として扱う
+            obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).flatten(0, 1) / 255.0
 
             # actionの選択
             with torch.no_grad():
@@ -192,18 +193,21 @@ def train():
             action = dist.sample()
             log_prob = dist.log_prob(action)
 
-            next_obs, reward, terminated, truncated, infos = envs.step(action.cpu().numpy())
+            next_obs, reward, terminated, truncated, infos = envs.step(
+                action.cpu().numpy().reshape(NUM_ENVS, NUM_PLAYERS)
+            )
             done = np.logical_or(terminated, truncated)
 
             # ラウンドが終わった環境の報酬を加算
             episode_returns += reward
-            for ret in episode_returns[done]:
-                writer.add_scalar("episode/return", ret, steps)
+            for player in range(NUM_PLAYERS):
+                for ret in episode_returns[done, player]:
+                    writer.add_scalar(f"episode/return_p{player + 1}", ret, steps)
             episode_returns[done] = 0
 
             # ラウンドが終わった環境の勝敗を記録
             if done.any():
-                recent_wins.extend(infos["final_info"]["win"][done])
+                recent_wins.extend(infos["final_info"]["win"][done, 0])
 
             # bufferに保存
             buffer.add(
@@ -212,8 +216,8 @@ def train():
                 action,
                 log_prob,
                 value.squeeze(-1),
-                torch.as_tensor(reward, dtype=torch.float32, device=device),
-                torch.as_tensor(done, dtype=torch.float32, device=device),
+                torch.as_tensor(reward.reshape(-1), dtype=torch.float32, device=device),
+                torch.as_tensor(np.repeat(done, NUM_PLAYERS), dtype=torch.float32, device=device),
             )
 
             obs = next_obs
@@ -223,7 +227,7 @@ def train():
         # 更新
         # 最後のvalueを出す
         with torch.no_grad():
-            next_obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device) / 255.0
+            next_obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).flatten(0, 1) / 255.0
             _, last_value = model(next_obs_tensor)
 
         advantages, returns = compute_gae(buffer, last_value.squeeze(-1))
@@ -235,7 +239,7 @@ def train():
         writer.add_scalar("loss/critic", losses["critic_loss"], steps)
         writer.add_scalar("loss/entropy", losses["entropy"], steps)
         if recent_wins:
-            writer.add_scalar("episode/win_rate", np.mean(recent_wins), steps)
+            writer.add_scalar("episode/win_rate_p1", np.mean(recent_wins), steps)
 
     pbar.close()
     torch.save(model.state_dict(), save_dir / f"model_{steps}.pth")
