@@ -18,13 +18,14 @@ from tqdm import tqdm
 
 from street_fighter_2_ppo.buffer import RolloutBuffer
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
+from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper, SF2TwoPlayerView
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
-STATE = str(Path("states/RyuVsRyu.state").resolve())
+STATE = str(Path("states/RyuVsRyu2P.state").resolve())
 WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
+NUM_PLAYERS = 2
 
 # ハイパーパラメータ
 SEED = 123
@@ -48,13 +49,20 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def make_env():
-    env = stable_retro.make(GAME, state=STATE, use_restricted_actions=stable_retro.Actions.ALL, render_mode=None)
+    env = stable_retro.make(
+        GAME,
+        state=STATE,
+        use_restricted_actions=stable_retro.Actions.ALL,
+        players=NUM_PLAYERS,
+        render_mode=None,
+    )
     env = SF2DiscreteActions(env)
-    env = SF2RewardWrapper(env)
     env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
+    env = SF2RewardWrapper(env)
     env = GrayscaleObservation(env)
     env = ResizeObservation(env, (WIDTH, HEIGHT))
     env = FrameStackObservation(env, NUM_FRAMES)
+    env = SF2TwoPlayerView(env)
     return env
 
 

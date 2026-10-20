@@ -12,7 +12,7 @@ from gymnasium.wrappers import (
 from torch.distributions import Categorical
 
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
+from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper, SF2TwoPlayerView
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
 STATE = str(Path("states/RyuVsRyu.state").resolve())
@@ -43,11 +43,12 @@ def make_env():
     # env = RecordVideo(env, "recordings", fps=int(FPS))
 
     env = SF2DiscreteActions(env)
-    env = SF2RewardWrapper(env)
     env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
+    env = SF2RewardWrapper(env)
     env = GrayscaleObservation(env)
     env = ResizeObservation(env, (WIDTH, HEIGHT))
     env = FrameStackObservation(env, NUM_FRAMES)
+    env = SF2TwoPlayerView(env)
     return env
 
 
