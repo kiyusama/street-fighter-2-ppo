@@ -19,22 +19,21 @@ from tqdm import tqdm
 
 from street_fighter_2_ppo.buffer import RolloutBuffer
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import ACTIONS, SF2DiscreteActions, SF2RewardWrapper, SF2TwoPlayerView
+from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
-STATE = str(Path("states/RyuVsRyu2P.state").resolve())
+STATE = str(Path("states/RyuVsRyu.state").resolve())
 WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
-NUM_PLAYERS = 2
-CKPT = "models/model_elite.pt"
+CKPT = None  # 学習を再開するチェックポイント(Noneならゼロから学習)
 
 # ハイパーパラメータ
 SEED = 123
 NUM_ENVS = 64
 TOTAL_STEPS = 5000000
 ROLLOUT_INTERVAL = 128
-LR = 0.000025
+LR = 0.00025
 GAMMA = 0.99
 LAMBDA = 0.95
 CLIP_EPS = 0.2
@@ -51,20 +50,13 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def make_env():
-    env = stable_retro.make(
-        GAME,
-        state=STATE,
-        use_restricted_actions=stable_retro.Actions.ALL,
-        players=NUM_PLAYERS,
-        render_mode=None,
-    )
+    env = stable_retro.make(GAME, state=STATE, use_restricted_actions=stable_retro.Actions.ALL, render_mode=None)
     env = SF2DiscreteActions(env)
-    env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = SF2RewardWrapper(env)
+    env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = GrayscaleObservation(env)
     env = ResizeObservation(env, (WIDTH, HEIGHT))
     env = FrameStackObservation(env, NUM_FRAMES)
-    env = SF2TwoPlayerView(env)
     return env
 
 
@@ -166,21 +158,27 @@ def save_checkpoint(path, model, optimizer, scheduler, steps):
     )
 
 
+# モデルとoptimizerだけ読む(stepsとschedulerは読まず、新しい実行として最初から回す)
 def load_checkpoint(path, model, optimizer):
     ckpt = torch.load(path, map_location=device)
     model.load_state_dict(ckpt["model"])
     optimizer.load_state_dict(ckpt["optimizer"])
+    # 学習率は保存時の値(減衰後)ではなく、今の設定から始める
+    for group in optimizer.param_groups:
+        group["lr"] = LR
 
 
 def train():
     envs = make_vec_envs()
-    act_dim = len(ACTIONS)
-    obs_shape = (NUM_FRAMES, WIDTH, HEIGHT)
+    act_dim = envs.single_action_space.n
+    obs_shape = envs.single_observation_space.shape
 
     model = ActorCriticCNN(NUM_FRAMES, act_dim, WIDTH, HEIGHT).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=LR)
+    if CKPT:
+        load_checkpoint(CKPT, model, optimizer)
     criterion = nn.MSELoss()
-    buffer = RolloutBuffer(ROLLOUT_INTERVAL, NUM_ENVS * NUM_PLAYERS, obs_shape, device)
+    buffer = RolloutBuffer(ROLLOUT_INTERVAL, NUM_ENVS, obs_shape, device)
     writer = SummaryWriter(log_dir="logs")
 
     # LRのスケジューラ
@@ -192,21 +190,19 @@ def train():
         total_iters=num_updates,
     )
 
-    # チェックポイントの保存先
+    # モデルの重み保存先
+    # チェックポイントの保存先(実行ごとにディレクトリを分ける)
     save_dir = Path("models") / f"{datetime.now():%Y%m%d_%H%M%S}"
     save_dir.mkdir(parents=True, exist_ok=True)
 
     steps = 0
-    if CKPT:
-        load_checkpoint(CKPT, model, optimizer)
-    episode_returns = np.zeros((NUM_ENVS, NUM_PLAYERS))  # 環境とプレイヤーごとの報酬
+    episode_returns = np.zeros(NUM_ENVS)  # 環境ごとの報酬
     recent_wins = deque(maxlen=WIN_RATE_WINDOW)  # 直近ラウンドの勝敗
     obs, _ = envs.reset(seed=SEED)
     pbar = tqdm(total=TOTAL_STEPS)
     while steps < TOTAL_STEPS:
         for step in range(ROLLOUT_INTERVAL):
-            # 2人分を平らにして1人分として扱う
-            obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).flatten(0, 1) / 255.0
+            obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device) / 255.0
 
             # actionの選択
             with torch.no_grad():
@@ -215,21 +211,18 @@ def train():
             action = dist.sample()
             log_prob = dist.log_prob(action)
 
-            next_obs, reward, terminated, truncated, infos = envs.step(
-                action.cpu().numpy().reshape(NUM_ENVS, NUM_PLAYERS)
-            )
+            next_obs, reward, terminated, truncated, infos = envs.step(action.cpu().numpy())
             done = np.logical_or(terminated, truncated)
 
             # ラウンドが終わった環境の報酬を加算
             episode_returns += reward
-            for player in range(NUM_PLAYERS):
-                for ret in episode_returns[done, player]:
-                    writer.add_scalar(f"episode/return_p{player + 1}", ret, steps)
+            for ret in episode_returns[done]:
+                writer.add_scalar("episode/return", ret, steps)
             episode_returns[done] = 0
 
             # ラウンドが終わった環境の勝敗を記録
             if done.any():
-                recent_wins.extend(infos["final_info"]["win"][done, 0])
+                recent_wins.extend(infos["final_info"]["win"][done])
 
             # bufferに保存
             buffer.add(
@@ -238,8 +231,8 @@ def train():
                 action,
                 log_prob,
                 value.squeeze(-1),
-                torch.as_tensor(reward.reshape(-1), dtype=torch.float32, device=device),
-                torch.as_tensor(np.repeat(done, NUM_PLAYERS), dtype=torch.float32, device=device),
+                torch.as_tensor(reward, dtype=torch.float32, device=device),
+                torch.as_tensor(done, dtype=torch.float32, device=device),
             )
 
             obs = next_obs
@@ -249,7 +242,7 @@ def train():
         # 更新
         # 最後のvalueを出す
         with torch.no_grad():
-            next_obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device).flatten(0, 1) / 255.0
+            next_obs_tensor = torch.tensor(obs, dtype=torch.float32, device=device) / 255.0
             _, last_value = model(next_obs_tensor)
 
         advantages, returns = compute_gae(buffer, last_value.squeeze(-1))
@@ -261,7 +254,7 @@ def train():
         writer.add_scalar("loss/critic", losses["critic_loss"], steps)
         writer.add_scalar("loss/entropy", losses["entropy"], steps)
         if recent_wins:
-            writer.add_scalar("episode/win_rate_p1", np.mean(recent_wins), steps)
+            writer.add_scalar("episode/win_rate", np.mean(recent_wins), steps)
 
     pbar.close()
     save_checkpoint(save_dir / f"ckpt_{steps}.pt", model, optimizer, scheduler, steps)

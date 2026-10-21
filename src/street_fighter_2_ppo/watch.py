@@ -7,20 +7,19 @@ from gymnasium.wrappers import (
     FrameStackObservation,
     GrayscaleObservation,
     MaxAndSkipObservation,
+    RecordVideo,
     ResizeObservation,
 )
 from torch.distributions import Categorical
 
 from street_fighter_2_ppo.model import ActorCriticCNN
-from street_fighter_2_ppo.wrappers import ACTIONS, SF2DiscreteActions, SF2RewardWrapper, SF2TwoPlayerView
+from street_fighter_2_ppo.wrappers import SF2DiscreteActions, SF2RewardWrapper
 
 GAME = "StreetFighterIISpecialChampionEdition-Genesis-v0"
-SELF_PLAY = False  # Trueなら自己対戦
-STATE = str(Path("states/RyuVsRyu2P.state" if SELF_PLAY else "states/RyuVsRyu.state").resolve())
+STATE = str(Path("states/RyuVsRyu.state").resolve())
 WIDTH = 84
 HEIGHT = 84
 NUM_FRAMES = 4
-NUM_PLAYERS = 2
 
 SEED = 123
 FRAME_SKIP = 4
@@ -37,27 +36,24 @@ def make_env():
         GAME,
         state=STATE,
         use_restricted_actions=stable_retro.Actions.ALL,
-        players=NUM_PLAYERS,
-        # render_mode="rgb_array",
-        render_mode="human",
+        render_mode="rgb_array",  # render_mode="human"
     )
 
     # 録画する場合
-    # env = RecordVideo(env, "recordings", fps=int(FPS))
+    env = RecordVideo(env, "recordings", fps=int(FPS))
 
     env = SF2DiscreteActions(env)
-    env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = SF2RewardWrapper(env)
+    env = MaxAndSkipObservation(env, skip=FRAME_SKIP)
     env = GrayscaleObservation(env)
     env = ResizeObservation(env, (WIDTH, HEIGHT))
     env = FrameStackObservation(env, NUM_FRAMES)
-    env = SF2TwoPlayerView(env)
     return env
 
 
 def watch():
     env = make_env()
-    act_dim = len(ACTIONS)
+    act_dim = env.action_space.n
 
     model = ActorCriticCNN(NUM_FRAMES, act_dim, WIDTH, HEIGHT).to(device)
     ckpt_path = Path("models/model_elite.pt")
@@ -71,13 +67,11 @@ def watch():
             obs_tensor = torch.tensor(obs, dtype=torch.float32).to(device) / 255.0
 
             with torch.no_grad():
-                logits, _ = model(obs_tensor)
+                logits, _ = model(obs_tensor.unsqueeze(0))
             dist = Categorical(logits=logits)
-            actions = dist.sample()
-            if not SELF_PLAY:
-                actions[1] = 0  # 2PはCPUなので何もしない
+            action = dist.sample()
 
-            obs, _, terminated, truncated, _ = env.step(actions.tolist())
+            obs, _, terminated, truncated, _ = env.step(action.item())
             done = terminated or truncated
 
             time.sleep(STEP_DURATION)
